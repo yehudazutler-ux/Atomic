@@ -565,7 +565,9 @@ body{font-family:"Inter","SF Pro Display",-apple-system,BlinkMacSystemFont,"Helv
 .learnrow.lcmiss{box-shadow:inset 3px 0 0 var(--bad)}
 .learnrow.lcmiss .lnm{color:var(--bad)}
 .learnrow.lcfut{opacity:.6}
-.learnrow.lcchaz .ltxt{font-style:italic}
+.learnrow.chazrow{cursor:default;opacity:.75}
+.learnrow.chazrow .ltxt{font-style:italic}
+.check.chaznone{visibility:hidden}
 </style>
 </head>
 <body>
@@ -656,6 +658,8 @@ function dlToggle(date,key){
   if(!Object.keys(state.dl[date]).length) delete state.dl[date];
   save();
 }
+/* Chazara stays on the schedule as a reminder but is never counted as progress (no check-off, not in checklists, not "last learned") */
+function isChaz(v){ return /chazara/i.test(v||''); }
 function dlItemsFor(row){
   var items=[];
   for(var i=0;i<LEARN_ITEMS.length;i++){ var val=row[i+1]; if(val) items.push([LEARN_ITEMS[i][0],LEARN_ITEMS[i][1],val]); }
@@ -1168,7 +1172,7 @@ function progSection(cat,mode){
 }
 function viewProgress(){
   if(!AH().length){
-    return '<div class="largetitle">Progress</div><div class="empty"><div class="ico">📊</div><div class="et">Nothing to chart yet</div><div>Add habits on the Today tab and your weekly and monthly progress will show up here.</div></div>';
+    return '<div class="largetitle">Progress</div>'+lcButtons()+'<div class="empty"><div class="ico">📊</div><div class="et">Nothing to chart yet</div><div>Add habits on the Today tab and your weekly and monthly progress will show up here.</div></div>';
   }
   // window totals
   var totDue=0,totDone=0;
@@ -1212,8 +1216,8 @@ function viewProgress(){
   var heatNote=(!heatOK)?'<div class="cnt" style="padding:4px 4px 10px;font-size:12px;color:var(--text2)">The daily grid is hidden for ranges longer than about 3 months.</div>':'';
   var heatBlock=heat?'<div class="sectlabel"><span class="em">🔥</span>Daily activity · '+label+'</div><div style="padding:2px">'+heat+'</div>':'';
 
-  return '<div class="largetitle">Progress</div>'+seg+ctrl+hero+banner+heatBlock+heatNote+(progMode==='all'?monthList():'')+
-    progSection('daily',progMode)+progSection('weekly',progMode)+progSection('monthly',progMode)+lcButtons();
+  return '<div class="largetitle">Progress</div>'+lcButtons()+'<div class="sectlabel"><span class="em">📈</span>Habits</div>'+seg+ctrl+hero+banner+heatBlock+heatNote+(progMode==='all'?monthList():'')+
+    progSection('daily',progMode)+progSection('weekly',progMode)+progSection('monthly',progMode);
 }
 
 
@@ -1494,9 +1498,14 @@ function myLearningItems(){
 }
 function viewLearn(){ return learnMode==='browse' ? viewLearnBrowse() : viewLearnToday(); }
 
+function chazRow(em,label,text,extra){
+  return '<div class="learnrow chazrow"><span class="check chaznone"></span>'+(em?'<span class="lem">'+em+'</span>':'')+
+    '<span class="body"><div class="lnm">'+esc(label)+'</div><div class="ltxt">'+esc(text)+'</div><div class="pacecap">Review · nothing to check off</div>'+extra+'</span></div>';
+}
 function viewLearnToday(){
   var items=myLearningItems();
-  var done=items.filter(function(it){return dlGet(it.date,it.key);}).length, total=items.length;
+  var cnt=items.filter(function(it){return !isChaz(it.text);});
+  var done=cnt.filter(function(it){return dlGet(it.date,it.key);}).length, total=cnt.length;
   var pct=total?Math.round(done/total*100):0;
   var seg='<div class="segmented"><button class="seg on" data-lmode="today">My Learning</button>'+
     '<button class="seg" data-lmode="browse">Browse schedule</button></div>';
@@ -1508,6 +1517,7 @@ function viewLearnToday(){
     '<div class="chips"><span class="chip'+(done===total?' ok':'')+'">'+(done===total?'All done 🎉':'✍️ Tap to check off')+'</span></div></div></div>':'';
 
   var rows=items.length?'<div class="group">'+items.map(function(it){
+    if(isChaz(it.text)) return chazRow(learnEmoji(it.key,it.label),it.label,it.text,'');
     var on=dlGet(it.date,it.key);
     var pacecap=it.bookmarked?'<div class="pacecap">📍 your pace <button class="unbm" data-unbm="'+it.key+'">reset to calendar</button></div>':'';
     return '<div class="learnrow'+(on?' on':'')+'" data-dlt="'+it.date+'" data-dk="'+it.key+'">'+
@@ -1546,6 +1556,7 @@ function viewLearnBrowse(){
   var jump=learnIdx!==todayIdx?'<div style="text-align:center;margin:2px 0 14px"><button class="ghost" data-dl="'+todayIdx+'" style="margin:0;padding:6px">Jump to today</button></div>':'';
 
   var rows=items.length?'<div class="group">'+items.map(function(it){
+    if(isChaz(it[2])) return chazRow('',it[1],it[2],'');
     var on=dlGet(it[3],it[0]);
     var bm=activeBm(it[0]);
     var here=bm&&(useMine?(it[4]===effectiveIdx(it[0])):(bmIdx(bm)===learnIdx));
@@ -2127,7 +2138,7 @@ document.addEventListener('visibilitychange',function(){ if(!document.hidden&&SY
 /* ===================== where I'm up to (printable) ===================== */
 function lastCheckedFor(si,key){
   var best=null; Object.keys(state.dl||{}).forEach(function(d){
-    if(state.dl[d]&&state.dl[d][key]){ var ri=DATE_IDX[d]; if(ri!==undefined&&DAILY[ri][si+1]&&(best===null||d>best)) best=d; } });
+    if(state.dl[d]&&state.dl[d][key]){ var ri=DATE_IDX[d]; if(ri!==undefined&&DAILY[ri][si+1]&&!isChaz(DAILY[ri][si+1])&&(best===null||d>best)) best=d; } });
   if(best===null) return null;
   return {date:best,text:DAILY[DATE_IDX[best]][si+1]};
 }
@@ -2135,6 +2146,7 @@ function viewUpTo(){
   var now=new Date();
   var head=now.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'});
   var rows=LEARN_ITEMS.map(function(it,si){
+    if(subjOff(it[0])) return '';
     var r=lastCheckedFor(si,it[0]);
     return '<tr><td class="ut-sub">'+esc(it[1])+'</td><td class="ut-val">'+(r?esc(r.text):'<span class="ut-none">nothing checked off yet</span>')+'</td></tr>';
   }).join('');
@@ -2169,7 +2181,7 @@ function lcRows(si){ var out=[], key=LEARN_ITEMS[si][0];
   DAILY.forEach(function(r){
     if(state.skipd&&state.skipd[r[0]]) return;
     var ri=effectiveIdxOn(key,r[0],true); if(ri===null||ri===undefined) return;
-    var tr=DAILY[ri]; if(tr&&tr[si+1]) out.push([r[0],tr[si+1],tr[0]]); });
+    var tr=DAILY[ri]; if(tr&&tr[si+1]&&!isChaz(tr[si+1])) out.push([r[0],tr[si+1],tr[0]]); });
   return out; }
 function lcStart(key,rows){
   if(LC.earlier) return rows.length?rows[0][0]:'';
@@ -2194,9 +2206,11 @@ function lcMikStats(){
   var done=0; for(i=start;i<=idx&&i<SCHEDULE.length;i++) done+=smWeekDone(SCHEDULE[i][0]);
   return {start:start,idx:idx,thisWeek:SCHEDULE[idx]?smWeekDone(SCHEDULE[idx][0]):0};
 }
+/* Nach was taken off the schedule: leave it out of the checklists and the printable page unless it is scheduled again */
+function subjOff(key){ if(key!=='nac') return false; var si=lcSI(key), t=dKey(new Date()); return !DAILY.some(function(r){ return r[0]>=t&&r[si+1]; }); }
 function lcButtons(){
   if(!DAILY.length) return '';
-  var b=LEARN_ITEMS.map(function(it){
+  var b=LEARN_ITEMS.filter(function(it){return !subjOff(it[0]);}).map(function(it){
     var s=lcStats(it[0]), pct=s.due?Math.round(s.done/s.due*100):0;
     return '<button class="lcbtn" data-lc="'+it[0]+'"><span class="lcem">'+learnEmoji(it[0],it[1])+'</span>'+
       '<span class="lcnm">'+esc(it[1])+'</span><span class="lcct">'+s.done+' of '+s.due+' done</span>'+
@@ -2230,7 +2244,7 @@ function viewLchk(){
     if(m!==lastM){ if(lastM) html+='</div>'; html+='<div class="sectlabel">'+esc(m)+'</div><div class="group">'; lastM=m; }
     var id=''; if(!markedToday&&d>=today){ id=' id="lc-today"'; markedToday=true; }
     var dl=parseLocal(d).toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'});
-    var cls='learnrow'+(on?' on':'')+(!on&&isPast&&d<today?' lcmiss':'')+(d>today?' lcfut':'')+(/chazara/i.test(r[1])?' lcchaz':'');
+    var cls='learnrow'+(on?' on':'')+(!on&&isPast&&d<today?' lcmiss':'')+(d>today?' lcfut':'');
     html+='<div class="'+cls+'"'+id+' data-dlt="'+r[2]+'" data-dk="'+key+'"><span class="check'+(on?' done':'')+'">'+(on?CHECK:'')+'</span>'+
       '<span class="body"><div class="lnm">'+esc(dl)+(d===today?' · today':'')+(!on&&isPast&&d<today?' · not done':'')+'</div><div class="ltxt">'+esc(r[1])+'</div></span></div>';
   });
